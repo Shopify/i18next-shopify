@@ -77,19 +77,27 @@ const reactValues = {
   },
 };
 
-function format(value, _format, lng, {interpolationkey, count}) {
-  // `{{count}}` and `{{ordinal}}` both render the locale formatted count, e.g. "1,234,567".
-  const number = interpolationkey === 'ordinal' ? count : value;
-  if (
-    (interpolationkey === 'count' || interpolationkey === 'ordinal') &&
-    typeof number === 'number'
-  ) {
-    return formatNumber(number, lng);
-  }
-  if (isElementValue(value)) return `${TOKEN}${interpolationkey}${TOKEN}`;
-  if (typeof value === 'string') return value.split(TOKEN).join('');
-  return value;
-}
+// Registered as i18next's formatter, so every variable passes through `format`
+// once `alwaysFormat` is on.
+const formatter = {
+  type: 'formatter',
+  init() {
+    // Nothing to set up, but i18next 24 calls `init` on every formatter module.
+  },
+  format(value, _format, lng, {interpolationkey, count}) {
+    // `{{count}}` and `{{ordinal}}` both render the locale formatted count, e.g. "1,234,567".
+    const number = interpolationkey === 'ordinal' ? count : value;
+    if (
+      (interpolationkey === 'count' || interpolationkey === 'ordinal') &&
+      typeof number === 'number'
+    ) {
+      return formatNumber(number, lng);
+    }
+    if (isElementValue(value)) return `${TOKEN}${interpolationkey}${TOKEN}`;
+    if (typeof value === 'string') return value.split(TOKEN).join('');
+    return value;
+  },
+};
 
 const options = {
   // Nested plural keys: `{"products": {"one": "...", "other": "..."}}` and
@@ -101,13 +109,13 @@ const options = {
     escapeValue: false,
     // Accept both `{{name}}` and `{name}`. The empty `prefix` and `suffix` are required,
     // otherwise i18next's defaults (`{{` and `}}`) take precedence over the escaped variants.
+    // Drop these four on i18next 27, which removed the escaped variants.
     prefix: '',
     suffix: '',
     prefixEscaped: '{{?',
     suffixEscaped: '}}?',
-    // Route every variable through `format`, including React elements.
+    // Route every variable through `formatter`, including React elements.
     alwaysFormat: true,
-    format,
   },
 };
 
@@ -187,6 +195,7 @@ function setupPlainI18next(lng = 'en') {
   return instance
     .use(initReactI18next)
     .use(reactValues)
+    .use(formatter)
     .init({lng, resources, ...options})
     .then(() => instance);
 }

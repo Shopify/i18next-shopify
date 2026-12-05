@@ -82,7 +82,25 @@ If you never pass React elements to `t()`, this is the complete setup:
 ```js
 import i18next from "i18next";
 
-i18next.init({
+// `{{count}}` and `{{ordinal}}` both render the locale formatted count, e.g. "1,234,567".
+const countFormatter = {
+  type: "formatter",
+  init() {
+    // Nothing to set up, but i18next 24 calls `init` on every formatter module.
+  },
+  format(value, _format, lng, { interpolationkey, count }) {
+    const number = interpolationkey === "ordinal" ? count : value;
+    if (
+      (interpolationkey === "count" || interpolationkey === "ordinal") &&
+      typeof number === "number"
+    ) {
+      return new Intl.NumberFormat(lng).format(number);
+    }
+    return value;
+  },
+};
+
+i18next.use(countFormatter).init({
   // Nested plural keys: `{ "products": { "one": "...", "other": "..." } }`.
   // Also gives `{ "ordinal": { "one": "..." } }` for `t("key", { count: 1, ordinal: true })`.
   pluralSeparator: ".",
@@ -91,35 +109,29 @@ i18next.init({
     escapeValue: false,
     // Accept both `{{name}}` and `{name}`. The empty `prefix` and `suffix` are required,
     // otherwise i18next's defaults (`{{` and `}}`) take precedence over the escaped variants.
+    // i18next 27 removed the escaped variants, see below.
     prefix: "",
     suffix: "",
     prefixEscaped: "{{?",
     suffixEscaped: "}}?",
-    // Route every variable through `format` so `count` and `ordinal` can be handled below.
+    // Route every variable through `countFormatter` so `count` and `ordinal` can be handled.
     alwaysFormat: true,
-    format(value, _format, lng, { interpolationkey, count }) {
-      // `{{count}}` and `{{ordinal}}` both render the locale formatted count, e.g. "1,234,567".
-      const number = interpolationkey === "ordinal" ? count : value;
-      if (
-        (interpolationkey === "count" || interpolationkey === "ordinal") &&
-        typeof number === "number"
-      ) {
-        return new Intl.NumberFormat(lng).format(number);
-      }
-      return value;
-    },
   },
 });
 ```
 
-With this configuration, `t()` behaves like this plugin for `{{name}}` and `{name}` interpolation, nested cardinal and ordinal plural keys, locale formatted counts, `returnObjects: true` and the `Trans` component.
+The formatting lives in a formatter module rather than in `interpolation.format`, because i18next 26 and later replace `interpolation.format` with the registered formatter's `format`.
+
+This works on i18next 24 to 26. i18next 27 removed `prefixEscaped` and `suffixEscaped`, so it can no longer read both `{{name}}` and `{name}` (26 already logs a deprecation warning for them). On 27, drop the four delimiter options: `{{name}}` keeps working, but translations that use `{name}` need this plugin, or need to move to `{{name}}`.
+
+With this configuration, `t()` behaves like this plugin for `{{name}}` and `{name}` interpolation (`{{name}}` only on i18next 27), nested cardinal and ordinal plural keys, locale formatted counts, `returnObjects: true` and the `Trans` component.
 
 The following plugin behaviours have no equivalent and need to change in your app:
 
 * `t("key", { ordinal: 3 })` must become `t("key", { count: 3, ordinal: true })`.
 * Explicit `"0"` plural keys must be renamed to `"zero"`, the CLDR category i18next looks up when `count` is `0`. Explicit `"1"` keys have no equivalent.
 * When a translation is missing the plural form for the current count, i18next does not fall back to `other`. Make sure every plural form is present.
-* Supplying `interpolation.format` replaces i18next's built-in formatters, so `{{value, currency}}` style formats are unavailable with this setup, as they are with this plugin.
+* Registering a formatter module replaces i18next's built-in formatters, so `{{value, currency}}` style formats are unavailable with this setup, as they are with this plugin.
 * `escapeValue: false` is only safe when the output is rendered through React or otherwise escaped. Keep escaping on for strings that end up in raw HTML, emails or `dangerouslySetInnerHTML`.
 
 ### React elements as replacement values
@@ -201,19 +213,27 @@ const reactValues = {
   },
 };
 
-function format(value, _format, lng, {interpolationkey, count}) {
-  // `{{count}}` and `{{ordinal}}` both render the locale formatted count, e.g. "1,234,567".
-  const number = interpolationkey === 'ordinal' ? count : value;
-  if (
-    (interpolationkey === 'count' || interpolationkey === 'ordinal') &&
-    typeof number === 'number'
-  ) {
-    return formatNumber(number, lng);
-  }
-  if (isElementValue(value)) return `${TOKEN}${interpolationkey}${TOKEN}`;
-  if (typeof value === 'string') return value.split(TOKEN).join('');
-  return value;
-}
+// Registered as i18next's formatter, so every variable passes through `format`
+// once `alwaysFormat` is on.
+const formatter = {
+  type: 'formatter',
+  init() {
+    // Nothing to set up, but i18next 24 calls `init` on every formatter module.
+  },
+  format(value, _format, lng, {interpolationkey, count}) {
+    // `{{count}}` and `{{ordinal}}` both render the locale formatted count, e.g. "1,234,567".
+    const number = interpolationkey === 'ordinal' ? count : value;
+    if (
+      (interpolationkey === 'count' || interpolationkey === 'ordinal') &&
+      typeof number === 'number'
+    ) {
+      return formatNumber(number, lng);
+    }
+    if (isElementValue(value)) return `${TOKEN}${interpolationkey}${TOKEN}`;
+    if (typeof value === 'string') return value.split(TOKEN).join('');
+    return value;
+  },
+};
 
 const options = {
   // Nested plural keys: `{"products": {"one": "...", "other": "..."}}` and
@@ -225,13 +245,13 @@ const options = {
     escapeValue: false,
     // Accept both `{{name}}` and `{name}`. The empty `prefix` and `suffix` are required,
     // otherwise i18next's defaults (`{{` and `}}`) take precedence over the escaped variants.
+    // Drop these four on i18next 27, which removed the escaped variants.
     prefix: '',
     suffix: '',
     prefixEscaped: '{{?',
     suffixEscaped: '}}?',
-    // Route every variable through `format`, including React elements.
+    // Route every variable through `formatter`, including React elements.
     alwaysFormat: true,
-    format,
   },
 };
 ```
@@ -245,6 +265,7 @@ import { initReactI18next } from "react-i18next";
 i18next
   .use(initReactI18next)
   .use(reactValues)
+  .use(formatter)
   .init({ ...options, lng: "en", resources });
 
 i18next.t("hello", { casualName: <strong>Shopify</strong> });
