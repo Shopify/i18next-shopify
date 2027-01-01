@@ -32,13 +32,17 @@ class ShopifyFormat {
   parse(res, options) {
     // const hadSuccessfulLookup = info && info.resolved && info.resolved.res;
 
-    if (res === null) {
-      return res;
+    // returnObjects parameter can cause arrays or objects to be resolved, rather than a single string
+    // Perform parsing/interpolation on each of their values
+    if (Array.isArray(res)) {
+      return res.map((value) => this.parse(value, options));
     }
 
-    // returnObjects parameter can cause objects to be resolved, rather than a single string
-    // Perform parsing/interpolation on each of it's values
-    if (typeof res === 'object') {
+    if (typeof res !== 'string') {
+      if (Object.prototype.toString.call(res) !== '[object Object]') {
+        return res;
+      }
+
       const newRes = {};
       for (const [key, value] of Object.entries(res)) {
         newRes[key] = this.parse(value, options);
