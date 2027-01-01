@@ -51,6 +51,10 @@ describe('shopify format with react-i18next (t)', () => {
                 formalGreeting: 'Greetings {{name}}',
                 informalGreeting: 'Sup {{name}}',
               },
+              arrayWithRepeatedPlaceholder: [
+                'Hi {{name}}!',
+                'Bye {{name}}. END',
+              ],
             },
           },
         },
@@ -227,6 +231,33 @@ describe('shopify format with react-i18next (t)', () => {
         name: ['Joe', 'Jane'],
       }),
     ).toStrictEqual(['Hello ', 'Joe', 'Jane', '!']);
+  });
+
+  it('preserves repeated React element placeholders across array entries', () => {
+    const {result} = renderHook(() => useTranslation('translation'));
+    const {t} = result.current;
+    const name = 'Ana';
+
+    const items = t('arrayWithRepeatedPlaceholder', {
+      name: <strong>{name}</strong>,
+      returnObjects: true,
+    });
+
+    expect(Array.isArray(items)).toBe(true);
+    expect(items).toHaveLength(2);
+
+    const {container} = render(
+      <>
+        <p>{items[0]}</p>
+        <p>{items[1]}</p>
+      </>,
+    );
+
+    expect(container.childNodes[0]).toHaveTextContent('Hi Ana!');
+    expect(container.childNodes[1]).toHaveTextContent('Bye Ana. END');
+    expect(container.innerHTML).toBe(
+      '<p>Hi <strong>Ana</strong>!</p><p>Bye <strong>Ana</strong>. END</p>',
+    );
   });
 });
 

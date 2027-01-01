@@ -161,6 +161,15 @@ describe('shopify format', () => {
                   other: 'This is my {{ordinal}}th car',
                 },
               },
+              array: ['line1', 'line2', 'line3'],
+              arrayWithInterpolation: ['Hello {{name}}!', 'Bye {name}!'],
+              nestedObject: {
+                title: 'Greetings {{name}}',
+                items: ['One', {label: 'Two {{name}}'}],
+                count: 0,
+                enabled: false,
+                empty: null,
+              },
             },
           },
         },
@@ -286,6 +295,47 @@ describe('shopify format', () => {
           ordinal: 2,
         }),
       ).toBe('This is my 2st car');
+    });
+
+    it('preserves arrays and nested objects when returnObjects is true', () => {
+      const shopify = new ShopifyFormat();
+
+      expect(i18next.t('array', {returnObjects: true})).toStrictEqual([
+        'line1',
+        'line2',
+        'line3',
+      ]);
+      expect(
+        i18next.t('arrayWithInterpolation', {
+          name: 'Joe',
+          returnObjects: true,
+        }),
+      ).toStrictEqual(['Hello Joe!', 'Bye Joe!']);
+      expect(
+        i18next.t('nestedObject', {name: 'Joe', returnObjects: true}),
+      ).toStrictEqual({
+        title: 'Greetings Joe',
+        items: ['One', {label: 'Two Joe'}],
+        count: 0,
+        enabled: false,
+        empty: null,
+      });
+      expect(shopify.parse(['a', 'b'])).toStrictEqual(['a', 'b']);
+    });
+
+    it('returns non-string primitives and RegExp values unchanged', () => {
+      const shopify = new ShopifyFormat();
+      const pattern = /test/;
+
+      expect(i18next.t('nestedObject.count')).toBe(0);
+      expect(i18next.t('nestedObject.enabled')).toBe(false);
+      expect(i18next.t('missing', {defaultValue: 0})).toBe(0);
+      expect(i18next.t('missing', {defaultValue: false})).toBe(false);
+      expect(shopify.parse(undefined, {})).toBeUndefined();
+      expect(shopify.parse(null, {})).toBeNull();
+      expect(shopify.parse(42, {})).toBe(42);
+      expect(shopify.parse(false, {})).toBe(false);
+      expect(shopify.parse(pattern, {})).toBe(pattern);
     });
   });
 });
